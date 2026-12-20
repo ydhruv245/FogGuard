@@ -1,0 +1,14 @@
+const express=require("express");
+const {getWeather}=require("../services/weatherService");
+const {assessVisibility}=require("../services/riskEngine");
+const {compareRoutes}=require("../services/routeService");
+const {askAssistant}=require("../services/aiService");
+const {createReport,listReports}=require("../services/reportService");
+const router=express.Router();
+router.get("/health",(_q,s)=>s.json({ok:true,service:"FogGuard API",time:new Date().toISOString()}));
+router.get("/weather",async(q,s,n)=>{try{const w=await getWeather(q.query.city||"Meerut");s.json({...w,risk:assessVisibility(w.visibility)});}catch(e){n(e);}});
+router.post("/routes/compare",async(q,s,n)=>{try{const{origin,destination}=q.body||{};if(!origin||!destination)return s.status(400).json({error:"origin and destination are required"});s.json({routes:await compareRoutes(origin,destination),note:"Google Routes does not provide fog density; route risk needs separate segment weather/report analysis."});}catch(e){n(e);}});
+router.post("/assistant",async(q,s,n)=>{try{s.json(await askAssistant(q.body?.question,q.body?.context||{}));}catch(e){n(e);}});
+router.get("/reports",async(q,s,n)=>{try{s.json({reports:await listReports()});}catch(e){n(e);}});
+router.post("/reports",async(q,s,n)=>{try{const{location,type,description}=q.body||{};if(!location||!type)return s.status(400).json({error:"location and type are required"});if(String(location).length>160||String(description||"").length>1000)return s.status(400).json({error:"Input too long"});s.status(201).json({report:await createReport({location:String(location).trim(),type:String(type),description:String(description||"").trim()})});}catch(e){n(e);}});
+module.exports=router;
