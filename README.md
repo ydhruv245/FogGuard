@@ -1,31 +1,39 @@
-# FogGuard full-stack submission
+# `@aws-sdk/core`
 
-## Run locally
-Requirements: Node.js 18+ and npm.
-1. Extract ZIP and open terminal in `FogGuard_FullStack`.
-2. Copy `.env.example` to `.env` (Windows PowerShell: `Copy-Item .env.example .env`; macOS/Linux: `cp .env.example .env`).
-3. Run `npm install`
-4. Run `npm start`
-5. Open `http://localhost:3000`
+This package provides common or core functionality to the AWS SDK for JavaScript (v3).
 
-Set `USE_DEMO_DATA=true` in `.env` for predictable demo weather. The site works without Google/AWS/Gemini keys using fallback data and a map placeholder.
+You do not need to explicitly install this package, since it will be transitively installed by AWS SDK clients.
 
-## APIs
-GET `/api/health`
-GET `/api/weather?city=Meerut`
-POST `/api/routes/compare` body: `{"origin":"Meerut, Uttar Pradesh","destination":"Delhi, India"}`
-POST `/api/assistant` body: `{"question":"What precautions in fog?","context":{"visibility":450}}`
-GET `/api/reports`
-POST `/api/reports` body: `{"location":"Delhi Road, Meerut","type":"Dense fog","description":"Low visibility"}`
+## `@aws-sdk/core` submodules
 
-## Google Maps
-Enable Maps JavaScript API and Routes API in Google Cloud. Configure billing as required. Create a browser key restricted by HTTP referrer and a separate server key restricted to Routes API. Set `GOOGLE_MAPS_BROWSER_KEY` and `GOOGLE_MAPS_SERVER_KEY` in `.env`. Do not expose the server key or commit `.env`. Restart the server. Without browser key, the styled map placeholder remains. Google Routes API does not return fog density; real risk scoring requires separate weather and verified report data per route segment.
+Core submodules are organized for distribution via the `package.json` `exports` field.
 
-## AWS
-The app includes a Lambda handler at `src/lambda.handler` using `serverless-http`. Deploy with Node.js 20 runtime and API Gateway HTTP API proxy integration. Set Lambda handler to `src/lambda.handler`. Create DynamoDB table `FogGuardRoadReports` with partition key `reportId` (String), set `DYNAMODB_TABLE` and `AWS_REGION`, and grant Lambda role least-privilege `dynamodb:PutItem` and `dynamodb:Scan` permissions. Local development uses in-memory report storage; Lambda uses DynamoDB when configured. Configure S3 separately if adding report-image uploads; uploads are not enabled in this build.
+`exports` is supported by default by the latest Node.js, webpack, and esbuild. For react-native, it can be
+enabled via instructions found at [reactnative.dev/blog](https://reactnative.dev/blog/2023/06/21/package-exports-support).
 
-## Optional Gemini
-Set `GEMINI_API_KEY` to enable Gemini. If absent or unavailable, built-in assistant responds with safety guidance.
+Think of `@aws-sdk/core` as a mono-package within the monorepo.
+It preserves the benefits of modularization, for example to optimize Node.js initialization speed,
+while making it easier to have a consistent version of core dependencies, reducing package sprawl when
+installing an SDK client.
 
-## Accuracy
-Open-Meteo visibility is a weather/model-grid value, not a measurement on every road. Google Maps provides routes/distance/duration, not fog density. Actual route fog scores are intentionally marked NOT ASSESSED when only Google route data is available. Demo route scores are mock values. Visibility cutoffs in `riskEngine.js` are prototype thresholds, not official universal safety standards. Treat all output as decision support, not a guarantee of safety.
+### Guide for submodules
+
+- Each `index.ts` file corresponding to the pattern `./src/submodules/<MODULE_NAME>/index.ts` will be
+  published as a separate `dist-cjs` bundled submodule index using the `Inliner.js` build script.
+- create a folder as `./src/submodules/<SUBMODULE>` including an `index.ts` file and a `README.md` file.
+  - The linter will throw an error on missing submodule metadata in `package.json` and the various `tsconfig.json` files, but it will automatically fix them if possible.
+- a submodule is equivalent to a standalone `@aws-sdk/<pkg>` package in that importing it in Node.js will resolve a separate bundle.
+- submodules may not relatively import files from other submodules. Instead, directly use the `@scope/pkg/submodule` name as the import.
+  - The linter will check for this and throw an error.
+- To the extent possible, correctly declaring submodule metadata is validated by the linter in `@aws-sdk/core`.
+  The linter runs during `yarn build` and also as `yarn lint`.
+
+### When should I create an `@aws-sdk/core/submodule` vs. `@aws-sdk/new-package`?
+
+Keep in mind that the core package is installed by all AWS SDK clients.
+
+If the component functionality is upstream of multiple clients, it is
+a good candidate for a core submodule. For example, XML serialization.
+
+If the component's functionality is downstream of a client, for example S3 pre-signing,
+it should be a standalone package with potentially a peer or runtime dependency on an AWS SDK client.
